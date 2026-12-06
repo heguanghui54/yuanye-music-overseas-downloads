@@ -1,0 +1,50 @@
+name: Mirror verified overseas installers
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Signed desktop release version
+        required: true
+        type: string
+      checksums_sha256:
+        description: Expected SHA-256 of the official SHA256SUMS file
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  mirror:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - name: Verify and upload installers to the existing draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+          CHECKSUMS_SHA256: ${{ inputs.checksums_sha256 }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$VERSION" =~ ^0\.1\.0-local\.([0-9]+)$ ]]
+          build="${BASH_REMATCH[1]}"
+          [[ "$CHECKSUMS_SHA256" =~ ^[0-9a-f]{64}$ ]]
+          tag="v$VERSION"
+          gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json isDraft --jq '.isDraft' | grep -Fx true
+          base="https://d2s9sp4z6arhp7.cloudfront.net/releases/$tag/verified"
+          fetch() {
+            curl -fsS --max-time 120 --retry 2 "$base/$1" --output "$1"
+          }
+          fetch SHA256SUMS
+          printf '%s  %s\n' "$CHECKSUMS_SHA256" SHA256SUMS | sha256sum --strict --check
+          mac="Yuanye-Music-Overseas-macOS-1.0.0.$build.pkg"
+          win="Yuanye-Music-Overseas-Windows-1.0.0.$build-setup.exe"
+          files=("$mac" "$win" "$mac.signature.json" "$win.signature.json")
+          for name in "${files[@]}"; do
+            fetch "$name"
+            awk -v name="$name" 'NF==2 && $2==name { print; n++ } END { exit n!=1 }' SHA256SUMS >> SHA256SUMS.txt
+          done
+          sha256sum --strict --check SHA256SUMS.txt
+          gh release upload "$tag" --repo "$GITHUB_REPOSITORY" --clobber SHA256SUMS.txt "${files[@]}"
