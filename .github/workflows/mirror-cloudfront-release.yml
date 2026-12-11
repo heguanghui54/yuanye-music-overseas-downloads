@@ -39,8 +39,12 @@ jobs:
           }
           fetch SHA256SUMS
           printf '%s  %s\n' "$CHECKSUMS_SHA256" SHA256SUMS | sha256sum --strict --check
-          mac="Yuanye-Music-Overseas-macOS-1.0.0.$build.pkg"
-          win="Yuanye-Music-Overseas-Windows-1.0.0.$build-setup.exe"
+          mac="yuanye-music-macos-1.0.0.$build.pkg"
+          win="yuanye-music-windows-1.0.0.$build-setup.exe"
+          if ! awk -v name="$mac" 'NF==2 && $2==name { n++ } END { exit n!=1 }' SHA256SUMS; then
+            mac="Yuanye-Music-Overseas-macOS-1.0.0.$build.pkg"
+            win="Yuanye-Music-Overseas-Windows-1.0.0.$build-setup.exe"
+          fi
           files=("$mac" "$win" "$mac.signature.json" "$win.signature.json")
           for name in "${files[@]}"; do
             fetch "$name"
